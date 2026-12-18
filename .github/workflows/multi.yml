@@ -1,0 +1,47 @@
+name: Multi17 cgc18
+on:
+  push:
+    branches: [bench/multi17-cgc18]
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        batch: ["q004", "q010", "q016", "q022", "q028", "q034", "q040", "q046", "q052", "q058", "q064", "q070", "q076", "q082", "q088", "q094", "q100", "q106", "q112", "q118", "q124", "q130", "q136", "q142", "q148", "q154", "q160", "q166", "q172", "q178", "q184", "q190", "q196", "q202", "q208", "q214", "q220", "q226", "q232", "q238", "q244", "q250", "q256", "q262", "q268", "q274", "q280", "q286", "q292", "q298", "q304", "q310", "q316", "q322", "q328", "q334", "q340", "q346", "q352", "q358", "q364", "q370", "q376", "q382", "q388", "q394", "q400", "q406", "q412", "q418", "q424", "q430", "q436", "q442", "q448", "q454", "q460", "q466", "q472", "q478"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -q numpy==2.3.5 shapely==2.1.2 psutil==7.2.2 spyrrow==0.10.0 scipy==1.16.3 threadpoolctl==3.6.0 
+      - name: Unpack
+        env:
+          MVP_ARTIFACT_KEY: ${{ secrets.MVP_ARTIFACT_KEY }}
+        run: |
+          set -euo pipefail
+          echo "3ff62ae157478627d62f99c50069897622f895d7b506108a131b0e0dec2ae83d  pack.enc" | sha256sum -c -
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in pack.enc -pass env:MVP_ARTIFACT_KEY | tar xz
+      - name: Process
+        run: |
+          set -euo pipefail
+          export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 PYTHONDONTWRITEBYTECODE=1
+          mkdir out
+          python -u measure.py ${{ matrix.batch }} ${{ github.repository }} ${{ github.run_id }} > out/trace 2>&1
+      - name: Seal
+        if: always()
+        env:
+          MVP_ARTIFACT_KEY: ${{ secrets.MVP_ARTIFACT_KEY }}
+        run: tar czf - out | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -pass env:MVP_ARTIFACT_KEY -out result.enc
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: multi-${{ matrix.batch }}
+          path: result.enc
+          retention-days: 7
